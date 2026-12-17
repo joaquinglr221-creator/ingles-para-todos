@@ -5,7 +5,7 @@
 // - Cada versión nueva borra lo guardado de la anterior; js/app.js recarga la página cuando llega.
 // Cambiar VERSION en cada publicación para renovar lo guardado.
 importScripts("js/medios.js"); // MEDIA_URL: dónde están audios, imágenes y videos (Cloudflare R2)
-const VERSION = "20261217-1239-5be7679d";
+const VERSION = "20261217-1338-a23a94b9";
 const SHELL_CACHE = `app-${VERSION}`;
 const MEDIA_CACHE = `media-${VERSION}`;
 // En la computadora (versión "dev", sin publicar) no se guarda nada: siempre se ven los archivos del momento.
@@ -28,6 +28,8 @@ const SHELL = [
   "js/imagenes.js",
   "js/portadas.js",
   "js/audio-base.js",
+  "js/dialogos.js",
+  "js/extras.js",
   "js/app.js",
   "images/app/icon-192.png",
   "images/app/portada.jpg",

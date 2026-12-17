@@ -159,7 +159,11 @@ function viewHome() {
         <p>Aprende a tu ritmo con audio, imágenes, pronunciación y exámenes.</p>
       </div>
     </header>
+    ${inicioMotivacion()}
+    ${inicioContinuar()}
     ${examen}
+    ${inicioPractica()}
+    ${inicioPalabraDia()}
     <h2 class="section-title">Niveles</h2>
     <div class="lv-grid">${niveles}</div>
     ${VOC.length ? `<h2 class="section-title">Vocabulario</h2>
@@ -170,7 +174,8 @@ function viewHome() {
         <p class="muted">${VOC.length} categorías y ${VOC.reduce((n, c) => n + vocTotal(c), 0)} palabras, de básico a avanzado.</p>
       </div>
       <span class="voc-flecha">›</span>
-    </a>` : ""}`;
+    </a>` : ""}
+    ${inicioPie()}`;
 }
 
 // ---------- Examen de ubicación ----------
@@ -360,10 +365,18 @@ const SECCIONES = [
 let progreso = store.get("progreso", {});
 function marcar(temaId, seccion, valor = true) {
   const p = (progreso[temaId] = progreso[temaId] || {});
+  const yaAprobado = (p.examen || 0) >= EXAMEN_MINIMO;
   if (seccion === "examen") valor = Math.max(p.examen || 0, valor);
   else if (p[seccion]) return;
   p[seccion] = valor;
   store.set("progreso", progreso);
+  // Puntos: 10 por cada parte nueva del tema; 30 y confeti al aprobar el examen por primera vez.
+  if (seccion !== "examen") ganarXP(10);
+  else if (!yaAprobado && valor >= EXAMEN_MINIMO) {
+    sonar("fin");
+    confeti();
+    ganarXP(30);
+  } else ganarXP(5);
 }
 const aprobado = (temaId) => (progreso[temaId]?.examen || 0) >= EXAMEN_MINIMO;
 const partesHechas = (temaId) => SECCIONES.filter((s) => (s.id === "examen" ? aprobado(temaId) : progreso[temaId]?.[s.id])).length;
@@ -379,16 +392,26 @@ const conHueco = (s) => esc(s).replace("___", '<span class="blank">&nbsp;</span>
 function viewLevel(code) {
   const nivel = NIVELES.find((n) => n.code === code);
   const temas = TEMAS[code] || [];
+  // Camino: los aprobados en verde, el siguiente resaltado («Vas aquí») y los demás más tenues.
+  const actual = temas.find((t) => tieneContenido(t) && !aprobado(t.id));
   const filas = temas
     .map((t) => {
       const listo = tieneContenido(t);
-      const estado = aprobado(t.id) ? `<span class="tag ok">✓ ${progreso[t.id].examen}/10</span>` : listo ? `<span class="muted">${partesHechas(t.id)}/${SECCIONES.length}</span>` : `<span class="muted">Pronto</span>`;
+      const hecho = aprobado(t.id);
+      const partes = partesHechas(t.id);
+      const cls = !listo ? "off" : hecho ? "hecho" : t === actual ? "actual" : partes ? "empezado" : "pendiente";
+      const nota = !listo
+        ? "Pronto"
+        : hecho
+          ? `✓ Aprobado · ${progreso[t.id].examen}/10`
+          : t === actual
+            ? partes ? `Vas aquí · ${partes} de ${SECCIONES.length} partes` : "Empieza aquí"
+            : partes ? `${partes} de ${SECCIONES.length} partes` : esc(t.contexto);
       const inner = `
-        <div class="level-code small${aprobado(t.id) ? " done" : ""}">${aprobado(t.id) ? "✓" : t.num}</div>
-        <div class="grow"><strong>${esc(t.titulo)}</strong><p class="muted">${esc(t.contexto)}</p>
-          ${listo && !aprobado(t.id) ? `<div class="mini-bar"><div style="width:${(partesHechas(t.id) / SECCIONES.length) * 100}%"></div></div>` : ""}</div>
-        ${estado}`;
-      return listo ? `<a class="level" href="#/tema/${t.id}">${inner}</a>` : `<div class="level off">${inner}</div>`;
+        <span class="paso-bola">${hecho ? "✓" : t.num}</span>
+        <span class="paso-info"><strong>${esc(t.titulo)}</strong><span class="paso-nota">${nota}</span>
+          ${listo && !hecho && partes ? `<span class="mini-bar"><span style="width:${(partes / SECCIONES.length) * 100}%"></span></span>` : ""}</span>`;
+      return listo ? `<a class="paso ${cls}" href="#/tema/${t.id}">${inner}</a>` : `<div class="paso ${cls}">${inner}</div>`;
     })
     .join("");
   const listos = temas.filter(tieneContenido);
@@ -402,7 +425,9 @@ function viewLevel(code) {
       <div class="hero-progress"><div style="width:${(hechos / nivel.temas) * 100}%"></div></div>
       <p class="hero-note">${hechos} de ${nivel.temas} temas aprobados</p>
     </div>
-    <div class="levels" style="${colorNivel(nivel)}">${filas}</div>`;
+    ${actual ? `<a class="btn full center" style="margin-bottom:18px" href="#/tema/${actual.id}">${partesHechas(actual.id) ? "Continuar" : "Empezar"}: Tema ${actual.num} →</a>` : ""}
+    <div class="camino" style="${colorNivel(nivel)}">${filas}</div>
+    <a class="btn ghost full center" href="#/juegos/que-es/nivel-${code}">🎮 Jugar con las palabras de ${code}</a>`;
 }
 
 function viewTopic(tema) {
@@ -439,6 +464,10 @@ function sectionHeader(tema, sec) {
       <a class="back" href="#/tema/${tema.id}">‹ ${esc(tema.titulo)}</a>
       <span class="tag">${i + 1} de ${SECCIONES.length}</span>
     </div>
+    <div class="partes">${SECCIONES.map((s) => {
+      const hecho = s.id === "examen" ? aprobado(tema.id) : progreso[tema.id]?.[s.id];
+      return `<a class="parte${s.id === sec ? " on" : ""}${hecho ? " ok" : ""}" href="#/tema/${tema.id}/${s.id}" title="${s.nombre}">${s.icon}<span>${hecho ? "✓" : ""}</span></a>`;
+    }).join("")}</div>
     <h1 class="page-title"><span class="title-icon">${SECCIONES[i].icon}</span>${SECCIONES[i].nombre}</h1>`;
 }
 function sectionNext(tema, sec) {
@@ -517,8 +546,15 @@ function filaPalabra(w) {
   const ejemplo = w.ejemplo
     ? `<div class="word-ej"><div class="grow"><p class="ej-en">${esc(w.ejemplo[0])}</p><p class="es">${esc(w.ejemplo[1])}</p></div>${speakButtons(w.ejemplo[0])}</div>`
     : "";
-  return `<div class="line"><div class="word-top">${foto}<div class="grow"><p class="en">${esc(w.en)}</p>${w.es ? `<p class="es">${esc(w.es)}</p>` : ""}</div>${speakButtons(w.en)}</div>${ejemplo}</div>`;
+  return `<div class="line"><div class="word-top">${foto}<div class="grow"><p class="en">${esc(w.en)}</p>${w.es ? `<p class="es">${esc(w.es)}</p>` : ""}</div>${speakButtons(w.en)}${botonRepaso(w)}</div>${ejemplo}</div>`;
 }
+
+// Atajos de una lista de palabras: tarjetas que se voltean, juegos y (en Vocabulario) pronunciación.
+const accionesLista = (f, pronunciar) => `<div class="acciones">
+    <a class="accion" href="#/tarjetas/${f}"><span>🃏</span>Tarjetas</a>
+    <a class="accion" href="#/jugar/${f}"><span>🎮</span>Jugar</a>
+    ${pronunciar ? `<a class="accion" href="#/pronunciar/${f}"><span>🎤</span>Pronunciar</a>` : ""}
+  </div>`;
 
 // ---------- Sección «Vocabulario»: palabras por categorías (js/vocabulario.js) ----------
 const VOC = typeof VOCABULARIO !== "undefined" ? VOCABULARIO : [];
@@ -570,6 +606,7 @@ function viewVocGrupo(c, g) {
   return `
     <div class="row between">${atras}<span class="tag">${g.palabras.length}</span></div>
     <h1 class="page-title"><span class="title-icon">${g.icono}</span>${esc(g.titulo)}</h1>
+    ${accionesLista(`voc-${corto}~${g.id}`, true)}
     <div class="card">${g.palabras.map(filaPalabra).join("")}</div>
     ${sig ? `<a class="btn full center" href="#/vocabulario/${corto}/${sig.id}">Siguiente: ${esc(sig.titulo)}</a>` : `<a class="btn full center" href="#/vocabulario">Más vocabulario</a>`}`;
 }
@@ -591,6 +628,7 @@ function viewVocabLista(tema, id) {
     </div>
     <h1 class="page-title"><span class="title-icon">${l.icono}</span>${esc(l.titulo)}</h1>
     ${patron}
+    ${l.id === "ejemplos" ? "" : accionesLista(`tema-${tema.id}~${l.id}`, false)}
     <div class="card">${l.palabras.map(fila).join("")}</div>
     ${sig ? `<a class="btn full center" href="#/tema/${tema.id}/vocabulario/${sig.id}">Siguiente: ${esc(sig.titulo)}</a>` : `<a class="btn full center" href="#/tema/${tema.id}/vocabulario">Volver al menú</a>`}`;
 }
@@ -611,7 +649,7 @@ function viewOpciones(tema, sec, preguntas, antes = {}) {
       const opciones = p.orden[i]
         .map((o) => {
           const cls = elegida == null ? "" : o === q.opciones[0] ? " correct" : o === elegida ? " wrong" : "";
-          return `<button class="option${cls}" data-mc="${i}" data-value="${esc(o)}">${esc(o)}</button>`;
+          return `<button class="option${cls}" data-mc="${i}" data-value="${esc(o)}"${o === q.opciones[0] ? " data-ok" : ""}>${esc(o)}</button>`;
         })
         .join("");
       const feedback =
@@ -868,12 +906,12 @@ function calificar(item, modo, alternativas) {
 
 let pron = null; // { key, set, i, estado, intentos, primera, revelado, resultado, error }
 
-function usePron(tema, set) {
-  const key = `${tema.id}/${set.id}`;
+function usePron(key, set) {
   if (!pron || pron.key !== key) {
     pararEscucha();
     pron = { key, i: 0, estado: "listo", intentos: 0, primera: 0, revelado: false, resultado: null, error: "", sinVoz: false };
   }
+  pron.set = set;
   return pron;
 }
 
@@ -889,15 +927,20 @@ function viewPronunciacion(tema) {
 function viewPronPractica(tema, setId) {
   const set = pronSets(tema).find((s) => s.id === setId);
   if (!set) return viewPronunciacion(tema);
-  const p = usePron(tema, set);
-  const back = `<div class="row between"><a class="back" href="#/tema/${tema.id}/pronunciacion">‹ Pronunciación</a><span class="tag">${Math.min(p.i + 1, set.lista.length)} de ${set.lista.length}</span></div>`;
+  return viewPronSet(set, `${tema.id}/${set.id}`, `#/tema/${tema.id}/pronunciacion`, () => marcar(tema.id, "pronunciacion"));
+}
+
+// Práctica de pronunciación de cualquier lista (temas y sección Vocabulario).
+function viewPronSet(set, key, volver, alTerminar) {
+  const p = usePron(key, set);
+  const back = `<div class="row between"><a class="back" href="${volver}">‹ Volver</a><span class="tag">${Math.min(p.i + 1, set.lista.length)} de ${set.lista.length}</span></div>`;
   if (p.i >= set.lista.length) {
-    marcar(tema.id, "pronunciacion");
+    alTerminar();
     return `${back}
       <div class="hero"><p>${set.icono} ${esc(set.titulo)}</p><h1>¡Terminaste!</h1>
         <p>${p.primera} de ${set.lista.length} bien a la primera.</p></div>
       <button class="btn full" data-action="pron-reset">Practicar otra vez</button>
-      <a class="btn ghost full center" href="#/tema/${tema.id}/pronunciacion">Elegir otra lista</a>`;
+      <a class="btn ghost full center" href="${volver}">Volver</a>`;
   }
   const item = set.lista[p.i];
   const foto = FOTOS[item.en];
@@ -962,9 +1005,9 @@ function pararEscucha() {
   if (pron?.estado === "escuchando") pron.estado = "listo";
 }
 
-function pronEscuchar(tema, reintento = false) {
-  const set = pronSets(tema).find((s) => s.id === location.hash.split("/")[4]);
+function pronEscuchar(reintento = false) {
   const p = pron;
+  const set = p.set;
   const item = set.lista[p.i];
   pararEscucha();
   const r = new Reconocimiento();
@@ -988,6 +1031,9 @@ function pronEscuchar(tema, reintento = false) {
     p.estado = p.resultado.ok ? "bien" : "mal";
     if (p.resultado.ok) {
       if (p.intentos === 0) p.primera++;
+      sonar("bien");
+      act().pron = (act().pron || 0) + 1;
+      ganarXP(3);
       speak(item.en);
       const actual = p.i;
       setTimeout(() => {
@@ -1002,7 +1048,7 @@ function pronEscuchar(tema, reintento = false) {
     if (e.error === "aborted" && !reintento) {
       reconocedor = null;
       setTimeout(() => {
-        if (pron === p && p.estado === "escuchando") pronEscuchar(tema, true);
+        if (pron === p && p.estado === "escuchando") pronEscuchar(true);
       }, 400);
       return;
     }
@@ -1054,8 +1100,11 @@ function render() {
   const route = location.hash.replace(/^#\/?/, "");
   const [a, b, c, d] = route.split("/");
   const tema = a === "tema" && findTema(b);
+  const extra = viewExtra(route);
   const html =
-    route === "ubicacion"
+    extra != null
+      ? extra
+      : route === "ubicacion"
       ? viewExam()
       : route === "ubicacion/resultado"
         ? viewResult()
@@ -1073,6 +1122,8 @@ function render() {
               : viewTopic(tema)
             : viewHome();
   $("#app").innerHTML = html;
+  recordarUltima(route);
+  despuesDeRender(route);
 }
 
 const temaActual = () => findTema(location.hash.replace(/^#\/?/, "").split("/")[1]);
@@ -1110,7 +1161,12 @@ document.addEventListener("click", (e) => {
 
   const mc = e.target.closest("[data-mc]");
   if (mc) {
-    if (practica.resp[mc.dataset.mc] == null) practica.resp[mc.dataset.mc] = mc.dataset.value;
+    if (practica.resp[mc.dataset.mc] == null) {
+      practica.resp[mc.dataset.mc] = mc.dataset.value;
+      const ok = mc.hasAttribute("data-ok");
+      sonar(ok ? "bien" : "mal");
+      if (ok) ganarXP(2);
+    }
     return render();
   }
 
@@ -1146,7 +1202,7 @@ document.addEventListener("click", (e) => {
     return;
   } else if (action === "pron-mic") {
     if (pron.estado === "escuchando") reconocedor?.stop(); // segundo toque: ya terminé de hablar
-    else pronEscuchar(temaActual());
+    else pronEscuchar();
   } else if (action === "pron-reveal") {
     pron.revelado = true;
   } else if (action === "pron-ok") {
