@@ -167,7 +167,7 @@ function viewHome() {
       <div class="feature-icon">📚</div>
       <div class="grow">
         <h2>Vocabulario por temas</h2>
-        <p class="muted">${VOC.length} categorías: ${VOC.slice(0, 4).map((c) => esc(c.titulo.toLowerCase())).join(", ")} y más.</p>
+        <p class="muted">${VOC.length} categorías y ${VOC.reduce((n, c) => n + vocTotal(c), 0)} palabras, de básico a avanzado.</p>
       </div>
       <span class="voc-flecha">›</span>
     </a>` : ""}`;
@@ -524,6 +524,7 @@ function filaPalabra(w) {
 const VOC = typeof VOCABULARIO !== "undefined" ? VOCABULARIO : [];
 const VOC_COLOR = "--lv:#f59e0b;--lv2:#d97706";
 const vocTotal = (c) => c.grupos.reduce((n, g) => n + g.palabras.length, 0);
+const VOC_NIVELES = [["basico", "Básico", "A1–A2"], ["intermedio", "Intermedio", "B1–B2"], ["avanzado", "Avanzado", "C1–C2"]];
 const vocCat = (id) => VOC.find((c) => c.id === `voc-${id}`);
 
 function vocTiles(items) {
@@ -544,7 +545,11 @@ function viewVocCategorias() {
       <h1>Vocabulario</h1>
       <p>Palabras por temas, con imagen, audio y un ejemplo.</p>
     </div>
-    ${vocTiles(VOC.map((c) => ({ href: `#/vocabulario/${c.id.slice(4)}`, foto: PORTADAS[`vocabulario/${c.id}`], icono: c.icono, titulo: c.titulo, nota: `${vocTotal(c)} palabras` })))}`;
+    ${VOC_NIVELES.map(([nv, nombre, cefr]) => {
+      const cats = VOC.filter((c) => (c.nivel || "intermedio") === nv);
+      return cats.length ? `<h2 class="section-title">${nombre} <span class="muted">· ${cefr}</span></h2>
+    ${vocTiles(cats.map((c) => ({ href: `#/vocabulario/${c.id.slice(4)}`, foto: PORTADAS[`vocabulario/${c.id}`], icono: c.icono, titulo: c.titulo, nota: `${vocTotal(c)} palabras` })))}` : "";
+    }).join("")}`;
 }
 
 function viewVocCategoria(c) {
