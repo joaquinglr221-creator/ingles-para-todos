@@ -161,7 +161,16 @@ function viewHome() {
     </header>
     ${examen}
     <h2 class="section-title">Niveles</h2>
-    <div class="lv-grid">${niveles}</div>`;
+    <div class="lv-grid">${niveles}</div>
+    ${VOC.length ? `<h2 class="section-title">Vocabulario</h2>
+    <a class="card feature voc-card" style="${VOC_COLOR}" href="#/vocabulario">
+      <div class="feature-icon">📚</div>
+      <div class="grow">
+        <h2>Vocabulario por temas</h2>
+        <p class="muted">${VOC.length} categorías: ${VOC.slice(0, 4).map((c) => esc(c.titulo.toLowerCase())).join(", ")} y más.</p>
+      </div>
+      <span class="voc-flecha">›</span>
+    </a>` : ""}`;
 }
 
 // ---------- Examen de ubicación ----------
@@ -502,17 +511,70 @@ function viewVocabulario(tema) {
   return recuadros(tema, vocabListas(tema).map((l) => ({ ...l, lista: l.palabras })), "vocabulario");
 }
 
+// Un renglón de vocabulario: foto (si la tiene), palabra, traducción, audio y ejemplo.
+function filaPalabra(w) {
+  const foto = FOTOS[w.en] ? miniatura(FOTOS[w.en], `data-zoom="${esc(w.en)}"`) : "";
+  const ejemplo = w.ejemplo
+    ? `<div class="word-ej"><div class="grow"><p class="ej-en">${esc(w.ejemplo[0])}</p><p class="es">${esc(w.ejemplo[1])}</p></div>${speakButtons(w.ejemplo[0])}</div>`
+    : "";
+  return `<div class="line"><div class="word-top">${foto}<div class="grow"><p class="en">${esc(w.en)}</p>${w.es ? `<p class="es">${esc(w.es)}</p>` : ""}</div>${speakButtons(w.en)}</div>${ejemplo}</div>`;
+}
+
+// ---------- Sección «Vocabulario»: palabras por categorías (js/vocabulario.js) ----------
+const VOC = typeof VOCABULARIO !== "undefined" ? VOCABULARIO : [];
+const VOC_COLOR = "--lv:#f59e0b;--lv2:#d97706";
+const vocTotal = (c) => c.grupos.reduce((n, g) => n + g.palabras.length, 0);
+const vocCat = (id) => VOC.find((c) => c.id === `voc-${id}`);
+
+function vocTiles(items) {
+  return `<div class="tiles" style="${VOC_COLOR}">${items
+    .map(({ href, foto, icono, titulo, nota }) => `<a class="tile${foto ? " con-foto" : ""}" href="${href}">
+      ${foto ? `<img class="tile-foto" src="${esc(mediaUrl(foto))}" alt="" loading="lazy">` : `<span class="tile-icon">${icono}</span>`}
+      <strong>${esc(titulo)}</strong>
+      <span class="tile-note">${nota}</span>
+    </a>`)
+    .join("")}</div>`;
+}
+
+function viewVocCategorias() {
+  return `
+    <a class="back" href="#/">‹ Inicio</a>
+    <div class="hero lv-hero" style="${VOC_COLOR}">
+      <p class="eyebrow light">Para todos los niveles</p>
+      <h1>Vocabulario</h1>
+      <p>Palabras por temas, con imagen, audio y un ejemplo.</p>
+    </div>
+    ${vocTiles(VOC.map((c) => ({ href: `#/vocabulario/${c.id.slice(4)}`, foto: PORTADAS[`vocabulario/${c.id}`], icono: c.icono, titulo: c.titulo, nota: `${vocTotal(c)} palabras` })))}`;
+}
+
+function viewVocCategoria(c) {
+  const corto = c.id.slice(4);
+  if (c.grupos.length === 1) return viewVocGrupo(c, c.grupos[0]);
+  return `
+    <a class="back" href="#/vocabulario">‹ Vocabulario</a>
+    <h1 class="page-title"><span class="title-icon">${c.icono}</span>${esc(c.titulo)}</h1>
+    <p class="muted">${esc(c.desc)}</p>
+    ${vocTiles(c.grupos.map((g) => ({ href: `#/vocabulario/${corto}/${g.id}`, foto: PORTADAS[`${c.id}/${g.id}`], icono: g.icono, titulo: g.titulo, nota: g.palabras.length })))}`;
+}
+
+function viewVocGrupo(c, g) {
+  const corto = c.id.slice(4);
+  const i = c.grupos.indexOf(g);
+  const sig = c.grupos[i + 1];
+  const atras = c.grupos.length > 1 ? `<a class="back" href="#/vocabulario/${corto}">‹ ${esc(c.titulo)}</a>` : `<a class="back" href="#/vocabulario">‹ Vocabulario</a>`;
+  return `
+    <div class="row between">${atras}<span class="tag">${g.palabras.length}</span></div>
+    <h1 class="page-title"><span class="title-icon">${g.icono}</span>${esc(g.titulo)}</h1>
+    <div class="card">${g.palabras.map(filaPalabra).join("")}</div>
+    ${sig ? `<a class="btn full center" href="#/vocabulario/${corto}/${sig.id}">Siguiente: ${esc(sig.titulo)}</a>` : `<a class="btn full center" href="#/vocabulario">Más vocabulario</a>`}`;
+}
+
 function viewVocabLista(tema, id) {
   const listas = vocabListas(tema);
   const i = listas.findIndex((l) => l.id === id);
   if (i < 0) return sectionHeader(tema, "vocabulario") + viewVocabulario(tema) + sectionNext(tema, "vocabulario");
   const l = listas[i];
-  const foto = (w) => (FOTOS[w.en] ? miniatura(FOTOS[w.en], `data-zoom="${esc(w.en)}"`) : "");
-  const ejemplo = (w) =>
-    w.ejemplo
-      ? `<div class="word-ej"><div class="grow"><p class="ej-en">${esc(w.ejemplo[0])}</p><p class="es">${esc(w.ejemplo[1])}</p></div>${speakButtons(w.ejemplo[0])}</div>`
-      : "";
-  const fila = (w) => `<div class="line"><div class="word-top">${foto(w)}<div class="grow"><p class="en">${esc(w.en)}</p>${w.es ? `<p class="es">${esc(w.es)}</p>` : ""}</div>${speakButtons(w.en)}</div>${ejemplo(w)}</div>`;
+  const fila = filaPalabra;
   const patron = l.patron
     ? `<div class="pattern">${l.patron.map((p) => `<div class="line"><p class="grow en">${esc(p)}</p>${speakButtons(p)}</div>`).join("")}</div>`
     : "";
@@ -992,6 +1054,12 @@ function render() {
       ? viewExam()
       : route === "ubicacion/resultado"
         ? viewResult()
+        : a === "vocabulario" && !b
+          ? viewVocCategorias()
+          : a === "vocabulario" && vocCat(b)
+            ? c && vocCat(b).grupos.find((g) => g.id === c)
+              ? viewVocGrupo(vocCat(b), vocCat(b).grupos.find((g) => g.id === c))
+              : viewVocCategoria(vocCat(b))
         : a === "nivel" && TEMAS[b]
           ? viewLevel(b)
           : tema && tieneContenido(tema)
